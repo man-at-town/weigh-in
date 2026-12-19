@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12352c">
+<meta name="description" content="Weigh in with a Cult smart scale. Readings stay on your phone.">
+<title>Weigh-in</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<section class="view" id="weigh">
+  <svg id="dial" viewBox="0 0 390 222" aria-hidden="true"></svg>
+  <p id="weight"><span id="kg">--.--</span> kg</p>
+  <p id="status" role="status"></p>
+  <button class="main" id="connect">Connect to scale</button>
+  <div id="gauges"></div>
+  <dl id="all" hidden></dl>
+  <p class="quiet" id="note"></p>
+  <div class="actions">
+    <button class="text" id="more" aria-expanded="false" aria-controls="all">Show all measurements</button>
+    <button class="text" id="delete">Delete this reading</button>
+  </div>
+</section>
+
+<section class="view" id="analysis" hidden>
+  <h1 id="verdict"></h1>
+  <div class="pair">
+    <label class="field">From<input type="date" id="from"></label>
+    <label class="field">To<input type="date" id="to"></label>
+  </div>
+  <svg id="ruler" role="img"></svg>
+  <div id="trend">
+    <div class="tabs" role="radiogroup" aria-label="Chart shows">
+      <label><input type="radio" name="metric" value="kg" checked>Weight</label>
+      <label><input type="radio" name="metric" value="fatKg">Fat</label>
+      <label><input type="radio" name="metric" value="muscleKg">Muscle</label>
+      <label><input type="radio" name="metric" value="waterPercent">Water</label>
+    </div>
+    <svg id="chart" role="img" viewBox="0 0 350 210"></svg>
+    <p class="quiet" id="point"></p>
+  </div>
+  <table id="table">
+    <thead><tr><th scope="col">Measurement</th><th scope="col">Then</th><th scope="col">Now</th><th scope="col">Change</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="quiet" id="muscle-note">Muscle is not judged. On a home scale it mostly follows your weight, so it can't show real muscle gain or loss. Track your strength too.</p>
+  <h2>History</h2>
+  <ul id="history"></ul>
+  <button class="main" id="open-export">Export for AI</button>
+</section>
+
+<section class="view" id="export" hidden>
+  <a class="back" href="#analysis">Back to analysis</a>
+  <h1>Export for AI</h1>
+  <div class="pair">
+    <label class="field">From<input type="date" id="export-from"></label>
+    <label class="field">To<input type="date" id="export-to"></label>
+  </div>
+  <div class="actions">
+    <button class="text" data-days="30">30 days</button>
+    <button class="text" data-days="90">90 days</button>
+    <button class="text" data-days="all">All</button>
+  </div>
+  <fieldset>
+    <legend>What to ask for</legend>
+    <div class="options">
+      <label><input type="radio" name="ask" value="diet" checked>Diet plan</label>
+      <label><input type="radio" name="ask" value="training">Training plan</label>
+      <label><input type="radio" name="ask" value="data">Just the data</label>
+    </div>
+  </fieldset>
+  <label class="field">Food preferences, allergies, routine<textarea id="notes" placeholder="Optional. For example: vegetarian, no dairy, 3 meals a day"></textarea></label>
+  <pre id="preview" tabindex="0" aria-label="Text to copy"></pre>
+  <p class="quiet">Includes your age, sex and height. Your date of birth is left out.</p>
+  <button class="main" id="copy">Copy text</button>
+  <button class="outline" id="download">Download file</button>
+  <p class="quiet" id="copied" role="status"></p>
+</section>
+
+<section class="view" id="you" hidden>
+  <h1>You</h1>
+  <form id="profile">
+    <fieldset>
+      <legend>Sex, for the formulas</legend>
+      <div class="options">
+        <label><input type="radio" name="sex" value="female" required>Female</label>
+        <label><input type="radio" name="sex" value="male">Male</label>
+      </div>
+    </fieldset>
+    <label class="field">Height in cm<input name="cm" type="number" inputmode="decimal" min="100" max="230" step="0.1" required></label>
+    <label class="field">Date of birth<input name="dob" type="date" min="1900-01-01" required></label>
+    <label class="field">Goal weight in kg (optional)<input name="goalKg" type="number" inputmode="decimal" min="20" max="300" step="0.1"></label>
+    <fieldset>
+      <legend>Goal</legend>
+      <div class="options">
+        <label><input type="radio" name="aim" value="fat">Lose fat</label>
+        <label><input type="radio" name="aim" value="muscle">Gain muscle</label>
+        <label><input type="radio" name="aim" value="both" checked>Both</label>
+      </div>
+    </fieldset>
+    <button class="main">Save details</button>
+  </form>
+  <p class="quiet" id="saved" role="status"></p>
+  <h2>Add a weight by hand</h2>
+  <form id="manual">
+    <label class="field">Weight in kg<input name="kg" type="number" inputmode="decimal" min="10" max="300" step="0.01" required></label>
+    <div class="pair">
+      <label class="field">Date<input name="date" type="date" required></label>
+      <label class="field">Time<input name="time" type="time" required></label>
+    </div>
+    <button class="outline">Add weight</button>
+  </form>
+  <p class="quiet" id="added" role="status"></p>
+  <h2>Backup</h2>
+  <div class="actions">
+    <button class="text" id="backup">Save backup file</button>
+    <button class="text" id="restore">Restore from file</button>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+  </div>
+  <p class="quiet" id="restored" role="status"></p>
+  <p class="quiet">Your readings stay on this phone. Clearing Chrome's site data deletes them, so save a backup now and then. The backup file includes your date of birth.</p>
+</section>
+
+</main>
+<nav aria-label="Main"><div>
+  <a href="#weigh">Weigh</a>
+  <a href="#analysis">Analysis</a>
+  <a href="#you">You</a>
+</div></nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>

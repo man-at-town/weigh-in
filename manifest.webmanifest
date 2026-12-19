@@ -1,0 +1,9 @@
+{
+  "name": "Weigh-in",
+  "short_name": "Weigh-in",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#12352c",
+  "theme_color": "#12352c",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
