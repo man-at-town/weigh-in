@@ -27,6 +27,69 @@
   </div>
 </section>
 
+<section class="view" id="diary" hidden>
+  <div id="day-view">
+    <div class="day">
+      <button class="text" id="day-before" aria-label="Day before">Earlier</button>
+      <h1 id="diary-day"></h1>
+      <button class="text" id="day-after" aria-label="Day after">Later</button>
+    </div>
+    <dl class="figures" id="diary-figures"></dl>
+    <p class="quiet" id="diary-missing"></p>
+    <button class="main" id="food-add">Add food</button>
+    <ul id="foods"></ul>
+  </div>
+  <form id="food-form" hidden>
+    <h1 id="food-form-title">Add food</h1>
+    <div class="shown" id="photo-shown"></div>
+    <input type="file" id="photo-camera" data-kind="photo" accept="image/*" capture="environment" hidden>
+    <input type="file" id="photo-gallery" data-kind="photo" accept="image/*" hidden>
+    <div class="actions">
+      <button type="button" class="text" data-pick="photo-camera">Take photo</button>
+      <button type="button" class="text" data-pick="photo-gallery">Choose photo</button>
+      <button type="button" class="text" id="photo-remove" hidden>Remove</button>
+    </div>
+    <label class="field">What is it<input name="name" maxlength="80" placeholder="For example: cookie" autocomplete="off"></label>
+    <label class="field">How many did you eat<input name="count" type="number" inputmode="decimal" min="0.01" max="1000" step="any" value="1" required></label>
+    <div class="pair">
+      <label class="field">Date<input name="date" type="date" required></label>
+      <label class="field">Time<input name="time" type="time" required></label>
+    </div>
+    <details id="nutrition">
+      <summary>Nutrition values, for packed food</summary>
+    <div class="shown" id="label-shown"></div>
+    <input type="file" id="label-camera" data-kind="label" accept="image/*" capture="environment" hidden>
+    <input type="file" id="label-gallery" data-kind="label" accept="image/*" hidden>
+    <div class="actions">
+      <button type="button" class="text" data-pick="label-camera">Take label photo</button>
+      <button type="button" class="text" data-pick="label-gallery">Choose label photo</button>
+      <button type="button" class="text" id="label-remove" hidden>Remove</button>
+    </div>
+      <fieldset>
+        <legend>The values below are for</legend>
+        <div class="options">
+          <label><input type="radio" name="basis" value="one" checked>One piece or serving</label>
+          <label><input type="radio" name="basis" value="100">100 g or 100 ml</label>
+        </div>
+      </fieldset>
+      <label class="field" id="grams-field" hidden>Weight of one piece, in g or ml<input name="grams" type="number" inputmode="decimal" min="0.1" max="10000" step="any"></label>
+      <div class="pair nutrients">
+        <label class="field">Calories, kcal<input name="kcal" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+        <label class="field">Protein, g<input name="protein" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+        <label class="field">Carbs, g<input name="carbs" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+        <label class="field">Sugar, g<input name="sugar" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+        <label class="field">Fat, g<input name="fat" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+        <label class="field">Sodium, mg<input name="sodium" type="number" inputmode="decimal" min="0" max="100000" step="any"></label>
+      </div>
+      <p id="food-sum"></p>
+    </details>
+    <button class="main" id="food-save">Save food</button>
+    <button type="button" class="outline" id="food-cancel">Cancel</button>
+    <button type="button" class="text" id="food-remove" hidden>Delete this food</button>
+  </form>
+  <p class="quiet" id="food-status" role="status"></p>
+</section>
+
 <section class="view" id="analysis" hidden>
   <h1 id="verdict"></h1>
   <div class="periods" role="radiogroup" aria-label="Period, last days">
@@ -138,6 +201,9 @@
     <button class="outline">Add weight</button>
   </form>
   <p class="quiet" id="added" role="status"></p>
+  <h2>Home screen</h2>
+  <button class="outline" id="install">Add to home screen</button>
+  <p class="quiet" id="install-text" role="status"></p>
   <h2>Backup</h2>
   <div class="actions">
     <button class="text" id="backup">Save backup file</button>
@@ -145,12 +211,13 @@
     <input type="file" id="file" accept="application/json,.json" hidden>
   </div>
   <p class="quiet" id="restored" role="status"></p>
-  <p class="quiet">Your readings stay on this phone. Clearing Chrome's site data deletes them, so save a backup now and then. The backup file includes your date of birth.</p>
+  <p class="quiet">Your readings, foods and photos stay on this phone. Clearing Chrome's site data deletes them, so save a backup now and then. The backup file includes your date of birth and food photos.</p>
 </section>
 
 </main>
 <nav aria-label="Main"><div>
   <a href="#weigh">Weigh</a>
+  <a href="#diary">Food</a>
   <a href="#analysis">Analysis</a>
   <a href="#you">You</a>
 </div></nav>

@@ -2,6 +2,7 @@ import { areasAt, compare, cut, day, enrich, exportText, inRange, isoDay, METRIC
 import { alertDone, keepAwake, prepareAlerts } from './alerts.js';
 import { ageOn } from './body.js';
 import { fatLoss, KCAL_PER_KG, plan, trendDeficit } from './calories.js';
+import { backupFoods, getFoods, renderDiary, restoreFoods, startDiary } from './diary.js';
 import { Dial, drawChart, svg } from './gauges.js';
 import { decodeFrame, ReadingTracker, sensors } from './protocol.js';
 import { areaLabel, outside } from './ranges.js';
@@ -130,7 +131,7 @@ const period = () => document.querySelector('[name=period]:checked').value;
 function periodDays(days) {
   const now = new Date();
   const from = days === 'all'
-    ? readings[0]?.at ?? now
+    ? Math.min(readings[0]?.at ?? now, getFoods()[0]?.at ?? now)
     : new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(days));
   return [isoDay(from), isoDay(now)];
 }
@@ -196,10 +197,16 @@ function renderLoss(last, food) {
       : `Your weight in this period suggests you really ate about ${Math.round(Math.abs(trend) / 10) * 10} kcal a day ${trend > 0 ? 'less' : 'more'} than you burned.`, 'loss-trend');
 }
 
+// Calorie plan from the newest weight. Falsy when something is missing.
+function currentPlan() {
+  const last = readings.at(-1);
+  return last && profile?.sex && plan(last.kg, ageOn(profile.dob, last.at), withLevel(profile));
+}
+
 function renderFood() {
   const last = readings.at(-1);
   const age = last && profile?.sex ? ageOn(profile.dob, last.at) : 0;
-  const food = last && plan(last.kg, age, withLevel(profile));
+  const food = currentPlan();
   $('food').hidden = !last;
   renderLoss(last, food);
   $('food-figures').hidden = !food;
@@ -248,7 +255,7 @@ function renderAnalysis() {
     return item;
   }).reverse();
   $('history').replaceChildren(...(items.length ? items : [el('li', 'No readings yet. Connect to the scale in Weigh.', 'quiet')]));
-  $('open-export').disabled = !readings.length;
+  $('open-export').disabled = !readings.length && !getFoods().length;
 }
 
 // You
@@ -302,7 +309,7 @@ function renderKcal() {
 
 function renderExport() {
   const range = inRange(entries(), $('export-from').value, $('export-to').value);
-  say(exportText(range, withLevel(profile), document.querySelector('[name=ask]:checked').value, $('notes').value, workouts), 'preview');
+  say(exportText(range, withLevel(profile), document.querySelector('[name=ask]:checked').value, $('notes').value, workouts, inRange(getFoods(), $('export-from').value, $('export-to').value)), 'preview');
   say('', 'copied');
 }
 
@@ -316,7 +323,7 @@ function download(name, text, type) {
 
 // Navigation
 
-const VIEWS = ['weigh', 'analysis', 'export', 'you'];
+const VIEWS = ['weigh', 'diary', 'analysis', 'export', 'you'];
 function show() {
   const name = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'weigh';
   for (const view of VIEWS) $(view).hidden = view !== name;
@@ -324,6 +331,7 @@ function show() {
     if (link.hash === `#${name === 'export' ? 'analysis' : name}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  if (name === 'diary') renderDiary();
   if (name === 'analysis') renderAnalysis();
   if (name === 'export') {
     if (!$('export-from').value) [$('export-from').value, $('export-to').value] = periodDays(period());
@@ -521,8 +529,14 @@ $('manual').onsubmit = (event) => {
   say(`Added ${reading.kg.toFixed(2)} kg on ${day(at, true)}.`, 'added');
 };
 
-$('backup').onclick = () =>
-  download(`weigh-in-backup-${isoDay(Date.now())}.json`, JSON.stringify({ version: 1, profile, readings, workouts }, null, 2), 'application/json');
+$('backup').onclick = async () => {
+  try {
+    const foods = await backupFoods();
+    download(`weigh-in-backup-${isoDay(Date.now())}.json`, JSON.stringify({ version: 1, profile, readings, workouts, foods }, null, 2), 'application/json');
+  } catch {
+    say('Could not make the backup file. Nothing was lost. Please try again.', 'restored');
+  }
+};
 $('restore').onclick = () => $('file').click();
 $('file').onchange = async () => {
   const [file] = $('file').files;
@@ -540,14 +554,37 @@ $('file').onchange = async () => {
       store('profile', profile);
       fillProfile();
     }
-      select(readings.at(-1));
+    select(readings.at(-1));
     renderWorkouts();
-    say(`Restored ${added.length} ${added.length === 1 ? 'reading' : 'readings'}. Nothing was removed.`, 'restored');
+    const meals = await restoreFoods(backup.foods);
+    say(`Restored ${added.length} ${added.length === 1 ? 'reading' : 'readings'}${meals ? ` and ${meals} ${meals === 1 ? 'food' : 'foods'}` : ''}. Nothing was removed.`, 'restored');
   } catch (error) {
     say(error instanceof SyntaxError ? 'This is not a weigh-in backup file.' : error.message, 'restored');
   }
   $('file').value = '';
 };
+
+// Home screen. Chrome hands over its install question once, for use on a tap.
+let installer = null;
+function renderInstall() {
+  const inApp = matchMedia('(display-mode: standalone)').matches;
+  $('install').disabled = inApp;
+  $('install').textContent = inApp ? 'On your home screen' : 'Add to home screen';
+}
+addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installer = event; });
+addEventListener('appinstalled', () => { installer = null; say('Added. Open it from your home screen.', 'install-text'); });
+$('install').onclick = async () => {
+  if (!installer) {
+    say('If it is not on your home screen yet, open the Chrome menu (three dots) and tap Add to home screen.', 'install-text');
+    return;
+  }
+  const question = installer;
+  installer = null;
+  await question.prompt();
+  const { outcome } = await question.userChoice;
+  if (outcome === 'dismissed') say('Not added. You can also add it from the Chrome menu.', 'install-text');
+};
+renderInstall();
 
 fillProfile();
 select(selected);
@@ -559,5 +596,10 @@ if (!navigator.bluetooth) {
 }
 addEventListener('hashchange', show);
 show();
+startDiary(currentPlan).then(() => {
+  if (!$('diary').hidden) renderDiary();
+  if (!$('analysis').hidden) renderAnalysis();
+  if (!$('export').hidden) renderExport();
+});
 navigator.storage?.persist?.();
 navigator.serviceWorker?.register('sw.js');

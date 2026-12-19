@@ -1,6 +1,7 @@
 // Comparing readings over time, and the plain-text export for AI assistants.
 import { ageOn, bodyStats } from './body.js';
 import { ACTIVITY, plan } from './calories.js';
+import { foodLines, parseFood } from './food.js';
 import { sensors } from './protocol.js';
 import { areaLabel, goodAreas, outside } from './ranges.js';
 
@@ -101,9 +102,9 @@ const ASKS = {
   data: 'Here is my body scale data.',
 };
 
-export function exportText(entries, profile, ask, notes, workouts = []) {
+export function exportText(entries, profile, ask, notes, workouts = [], foods = []) {
   const lines = [ASKS[ask], ''];
-  if (!entries.length) return [...lines, 'There are no readings in these dates.'].join('\n');
+  if (!entries.length) return [...lines, 'There are no readings in these dates.', ...foodLines(foods, isoDay)].join('\n');
   const last = entries.at(-1);
   if (profile?.sex) {
     lines.push('About me', `- Age ${ageOn(profile.dob, last.at)}, ${profile.sex}, ${profile.cm} cm tall`, `- Goal: ${AIMS[profile.aim ?? 'both']}`);
@@ -138,7 +139,7 @@ export function exportText(entries, profile, ask, notes, workouts = []) {
     lines.push([date, kg.toFixed(2), ...['fatPercent', 'fatKg', 'muscleKg', 'waterPercent'].map((key) => stats && cut(stats[key], 1)),
       stats && Math.trunc(stats.visceral), bpm].map((value) => value ?? '-').join(', '));
   }
-  lines.push('', 'About the data: fat, muscle and water are estimates from a home scale, calculated from weight, height, age, sex and foot-to-foot impedance. The muscle figure mostly follows body weight, so do not read it as proof of muscle gained or lost. A dash means it was not measured.');
+  lines.push(...foodLines(foods, isoDay), '', 'About the data: fat, muscle and water are estimates from a home scale, calculated from weight, height, age, sex and foot-to-foot impedance. The muscle figure mostly follows body weight, so do not read it as proof of muscle gained or lost. A dash means it was not measured.');
   return lines.join('\n');
 }
 
@@ -155,5 +156,6 @@ export function parseBackup(text) {
     readings: readings.map(({ at, kg, frames }) => ({ at, kg, frames })),
     profile: okProfile ? { sex: p.sex, cm: p.cm, dob: p.dob, goalKg: Number(p.goalKg) || null, aim: p.aim in AIMS ? p.aim : 'both', ...((p.activity in ACTIVITY || p.activity === 'log') && { activity: p.activity }) } : null,
     workouts: Array.isArray(data.workouts) ? data.workouts.filter((date) => /^\d{4}-\d\d-\d\d$/.test(date)) : [],
+    foods: Array.isArray(data.foods) ? data.foods.map(parseFood).filter(Boolean) : [],
   };
 }

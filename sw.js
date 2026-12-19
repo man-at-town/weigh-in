@@ -1,6 +1,6 @@
 // Network first, so updates show up when online. Cache when offline.
-const CACHE = 'weighin-v7';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'analysis.js', 'body.js', 'calories.js', 'gauges.js', 'protocol.js', 'ranges.js', 'workouts.js',
+const CACHE = 'weighin-v8';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'analysis.js', 'body.js', 'calories.js', 'diary.js', 'food.js', 'foodstore.js', 'gauges.js', 'protocol.js', 'ranges.js', 'workouts.js',
   'manifest.webmanifest', 'icon.svg', 'fonts/barlow-condensed-500.woff2', 'fonts/barlow-condensed-600.woff2',
   'fonts/ibm-plex-sans.woff2'];
 
