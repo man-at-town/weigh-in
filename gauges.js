@@ -1,4 +1,4 @@
-// SVG instruments: the weight dial, the ruler and the chart recorder strip.
+// SVG instruments: the weight dial and the chart recorder strip.
 const NS = 'http://www.w3.org/2000/svg';
 export function svg(tag, attributes = {}, ...children) {
   const node = document.createElementNS(NS, tag);
@@ -53,42 +53,17 @@ export class Dial {
   }
 }
 
-// Markers: [{ value, label, now }]. The `now` marker sits above the ruler, the others below.
-export function drawRuler(root, markers) {
-  const values = markers.map((marker) => marker.value);
-  let low = Math.floor(Math.min(...values) - 1), high = Math.ceil(Math.max(...values) + 1);
-  if (high - low < 6) { low -= 2; high += 2; }
-  const x = (value) => 8 + ((value - low) / (high - low)) * 334;
-  const step = [1, 2, 5, 10, 20, 50].find((size) => (high - low) / size <= 7) ?? 100;
-  const minor = high - low <= 40 ? 1 : step;
-  const parts = [svg('rect', { x: 0, y: 34, width: 350, height: 46, rx: 4, class: 'cream' })];
-  for (let tick = Math.ceil(low / minor) * minor; tick <= high; tick += minor) {
-    const major = tick % step === 0;
-    parts.push(svg('line', { x1: x(tick), x2: x(tick), y1: 34, y2: major ? 48 : 42, class: 'tick' }));
-    if (major) parts.push(svg('text', { x: x(tick), y: 70, class: 'small-numeral' }, String(tick)));
-  }
-  const anchor = (at) => (at < 45 ? 'start' : at > 305 ? 'end' : 'middle');
-  const below = markers.filter((marker) => !marker.now).sort((a, b) => a.value - b.value);
-  const crowded = below.length === 2 && x(below[1].value) - x(below[0].value) < 90;
-  below.forEach((marker, index) => {
-    const at = x(marker.value);
-    parts.push(svg('path', { d: `M${at} 80 l-6 11 h12 Z`, class: marker.goal ? 'goal-light' : 'cream' }));
-    // Labels that would collide go on separate lines.
-    parts.push(svg('text', { x: at, y: crowded && index ? 124 : 107, class: 'marker', 'text-anchor': anchor(at) }, marker.label));
-  });
-  for (const marker of markers.filter((item) => item.now)) {
-    const at = x(marker.value);
-    parts.push(svg('path', { d: `M${at - 7} 21 h14 L${at} 48 Z`, class: 'brass outlined' }));
-    parts.push(svg('text', { x: at, y: 15, class: 'marker now', 'text-anchor': anchor(at) }, marker.label));
-  }
-  root.setAttribute('viewBox', `0 0 350 ${crowded ? 130 : 113}`);
-  root.replaceChildren(...parts);
-}
-
-// A single series on recorder paper. Calls onPoint with the touched point, or the last one.
-export function drawChart(root, points, format, onPoint) {
-  const W = 350, H = 210, left = 44, right = 336, top = 16, bottom = 178;
+// A single series on recorder paper, with an optional shaded good area and goal
+// line. Calls onPoint with the touched point, or with null when the touch ends.
+export function drawChart(root, points, { name, format, area, goal }, onPoint) {
+  const W = 350, H = 168, left = 44, right = 336, top = 14, bottom = 138;
   const values = points.map((point) => point.value);
+  if (area) {
+    // Always keep the nearest edge of the good area in view.
+    const last = values.at(-1);
+    values.push(Math.abs(last - area[0]) < Math.abs(last - area[1]) ? area[0] : area[1]);
+  }
+  if (goal) values.push(goal);
   let low = Math.min(...values), high = Math.max(...values);
   const step = [0.5, 1, 2, 5, 10, 20, 50].find((size) => (high - low) / size <= 4) ?? 100;
   low = Math.floor(low / step) * step; high = Math.ceil(high / step) * step;
@@ -97,6 +72,13 @@ export function drawChart(root, points, format, onPoint) {
   const x = (at) => (span ? left + 8 + ((at - first) / span) * (right - left - 16) : (left + right) / 2);
   const y = (value) => bottom - ((value - low) / (high - low)) * (bottom - top);
   const parts = [svg('rect', { width: W, height: H, rx: 4, class: 'cream' })];
+  if (area) {
+    const [from, to] = [Math.max(low, area[0]), Math.min(high, area[1])];
+    if (to > from) {
+      parts.push(svg('rect', { x: left, width: right - left, y: y(to), height: y(from) - y(to), class: 'area' }));
+      for (const edge of area) if (edge > low && edge < high) parts.push(svg('line', { x1: left, x2: right, y1: y(edge), y2: y(edge), class: 'area-edge' }));
+    }
+  }
   for (let column = left; column <= right; column += (right - left) / 12) {
     parts.push(svg('line', { x1: column, x2: column, y1: top, y2: bottom, class: 'grid' }));
   }
@@ -106,12 +88,16 @@ export function drawChart(root, points, format, onPoint) {
   }
   const date = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   if (date(first) === date(points.at(-1).at)) {
-    parts.push(svg('text', { x: (left + right) / 2, y: 198, class: 'axis', 'text-anchor': 'middle' }, date(first)));
+    parts.push(svg('text', { x: (left + right) / 2, y: 158, class: 'axis', 'text-anchor': 'middle' }, date(first)));
   } else {
-    parts.push(svg('text', { x: left, y: 198, class: 'axis' }, date(first)));
-    parts.push(svg('text', { x: right, y: 198, class: 'axis', 'text-anchor': 'end' }, date(points.at(-1).at)));
+    parts.push(svg('text', { x: left, y: 158, class: 'axis' }, date(first)));
+    parts.push(svg('text', { x: right, y: 158, class: 'axis', 'text-anchor': 'end' }, date(points.at(-1).at)));
   }
   parts.push(svg('polyline', { points: points.map((p) => `${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join(' '), class: 'trace' }));
+  if (goal) {
+    parts.push(svg('line', { x1: left, x2: right, y1: y(goal), y2: y(goal), class: 'goal-line' }));
+    parts.push(svg('text', { x: right - 5, y: y(goal) + (y(goal) < top + 20 ? 15 : -5), class: 'axis', 'text-anchor': 'end' }, 'goal'));
+  }
   const hair = svg('line', { y1: top, y2: bottom, class: 'hair' });
   const dot = svg('circle', { r: 5, class: 'brass outlined' });
   parts.push(hair, dot);
@@ -122,7 +108,7 @@ export function drawChart(root, points, format, onPoint) {
     hair.style.visibility = touched ? 'visible' : 'hidden';
     dot.setAttribute('cx', x(point.at));
     dot.setAttribute('cy', y(point.value));
-    onPoint(point, touched);
+    onPoint(touched ? point : null);
   };
   const pick = (event) => {
     const box = root.getBoundingClientRect();
@@ -132,6 +118,6 @@ export function drawChart(root, points, format, onPoint) {
   root.onpointerdown = pick;
   root.onpointermove = pick;
   root.onpointerleave = () => show(points.at(-1), false);
-  root.setAttribute('aria-label', `Line chart from ${format(points[0].value)} on ${date(first)} to ${format(points.at(-1).value)} on ${date(points.at(-1).at)}. The history list below has every reading.`);
+  root.setAttribute('aria-label', `${name} chart from ${format(points[0].value)} on ${date(first)} to ${format(points.at(-1).value)} on ${date(points.at(-1).at)}. The history list below has every reading.`);
   show(points.at(-1), false);
 }

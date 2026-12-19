@@ -1,6 +1,6 @@
 // Body composition estimates for adults.
 //
-// Lean mass, BMR and visceral fat use the formulas common to Mi and 1byone
+// Lean mass and visceral fat use the formulas common to Mi and 1byone
 // scales. MALE_LEAN_SCALE and the lean mass shares are fitted to ONE Cult app
 // result, from a man, so other people may see drift from the Cult app. The
 // formulas for women have not been compared with the Cult app at all.
@@ -14,6 +14,9 @@ export function ageOn(dob, at) {
   const hadBirthday = date.getMonth() + 1 > month || (date.getMonth() + 1 === month && date.getDate() >= day);
   return date.getFullYear() - year - (hadBirthday ? 0 : 1);
 }
+
+// Mifflin-St Jeor: the usual choice for calorie planning, and it needs no impedance.
+export const bmr = (kg, cm, age, sex) => 10 * kg + 6.25 * cm - 5 * age + (sex === 'male' ? 5 : -161);
 
 function leanMass(kg, ohm, cm, age, sex) {
   const base = 9.058 * (cm / 100) ** 2 + 0.32 * kg + 12.226 - 0.0068 * ohm - 0.0542 * age;
@@ -54,8 +57,6 @@ export function bodyStats(kg, ohm, cm, age, sex) {
     skeletalPercent: percent(lean * SHARE_OF_LEAN.skeletal),
     proteinPercent: percent(lean * SHARE_OF_LEAN.protein),
     boneKg: lean * SHARE_OF_LEAN.bone,
-    bmr: sex === 'male'
-      ? 14.916 * kg + 877.8 - 0.726 * cm - 8.976 * age
-      : 10.2036 * kg + 864.6 - 0.39336 * cm - 6.204 * age,
+    bmr: bmr(kg, cm, age, sex),
   };
 }

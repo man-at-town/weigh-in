@@ -1,6 +1,8 @@
 // Comparing readings over time, and the plain-text export for AI assistants.
 import { ageOn, bodyStats } from './body.js';
+import { ACTIVITY, plan } from './calories.js';
 import { sensors } from './protocol.js';
+import { areaLabel, goodAreas, outside } from './ranges.js';
 
 // Cut off instead of rounding, because the Cult app does the same.
 export const cut = (value, digits) => (Math.trunc(value * 10 ** digits + 1e-6) / 10 ** digits).toFixed(digits);
@@ -14,7 +16,8 @@ export function enrich(reading, profile) {
 }
 
 // `same` is the change that is too small to call. `better` is the good
-// direction: 1 up, -1 down, null for no verdict.
+// direction: 1 up, -1 down, null for no verdict. With `byArea`, moving towards
+// the good area is better, and moving within it gets no verdict.
 //
 // Muscle gets no verdict on purpose. In these formulas it mostly follows body
 // weight and hardly reacts to impedance, so any weight loss would look like
@@ -23,9 +26,14 @@ export const METRICS = {
   kg: { name: 'Weight', unit: 'kg', digits: 1, same: 0.2, value: (e) => e.kg },
   fatKg: { name: 'Fat mass', unit: 'kg', digits: 1, same: 0.2, better: -1, value: (e) => e.stats?.fatKg },
   muscleKg: { name: 'Muscle mass', unit: 'kg', digits: 1, same: 0.2, better: null, value: (e) => e.stats?.muscleKg },
-  waterPercent: { name: 'Body water', unit: '%', digits: 1, same: 0.2, better: 1, value: (e) => e.stats?.waterPercent },
-  visceral: { name: 'Visceral fat', unit: '', digits: 0, same: 1, better: -1, value: (e) => e.stats && Math.trunc(e.stats.visceral) },
+  fatPercent: { name: 'Body fat', unit: '%', digits: 1, same: 0.2, byArea: true, value: (e) => e.stats?.fatPercent },
+  skeletalPercent: { name: 'Skeletal muscle', unit: '%', digits: 1, same: 0.2, better: null, value: (e) => e.stats?.skeletalPercent },
+  waterPercent: { name: 'Body water', unit: '%', digits: 1, same: 0.2, byArea: true, value: (e) => e.stats?.waterPercent },
+  visceral: { name: 'Visceral fat', unit: '', digits: 0, same: 1, byArea: true, value: (e) => e.stats && Math.trunc(e.stats.visceral) },
+  bpm: { name: 'Heart rate', unit: ' bpm', digits: 0, same: 1, better: null, value: (e) => e.bpm },
 };
+
+export const areasAt = (profile, at) => (profile?.sex ? goodAreas(profile, ageOn(profile.dob, at)) : {});
 
 export const series = (entries, key) =>
   entries.map((entry) => ({ at: entry.at, value: METRICS[key].value(entry) })).filter((point) => point.value != null);
@@ -50,7 +58,11 @@ export function compare(entries, key, profile) {
   let verdict = '';
   if (Math.abs(change) < metric.same - 1e-9) verdict = 'same';
   else if (key === 'kg') verdict = weightVerdict(then.value, now.value, profile);
-  else if (metric.better) verdict = Math.sign(change) === metric.better ? 'better' : 'worse';
+  else if (metric.byArea) {
+    const area = areasAt(profile, now.at)[key];
+    const closer = area ? Math.abs(outside(then.value, area)) - Math.abs(outside(now.value, area)) : 0;
+    if (closer) verdict = closer > 0 ? 'better' : 'worse';
+  } else if (metric.better) verdict = Math.sign(change) === metric.better ? 'better' : 'worse';
   return { then, now, change, verdict };
 }
 
@@ -61,7 +73,7 @@ const moved = (change, unit) => `${change < 0 ? 'down' : 'up'} ${Math.abs(change
 
 export function summary(entries, profile) {
   const weight = compare(entries, 'kg', profile);
-  if (!weight) return entries.length ? 'One reading so far. Weigh in again to see a change.' : 'No readings in these dates.';
+  if (!weight) return entries.length ? 'One reading in this period. Weigh in again, or pick a longer one.' : 'No readings in this period.';
   const since = `since ${day(weight.then.at)}`;
   const first = weight.verdict === 'same' ? `Weight is steady ${since}.` : `Weight is ${moved(weight.change, 'kg')} ${since}.`;
   const fat = compare(entries, 'fatKg', profile);
@@ -89,29 +101,36 @@ const ASKS = {
   data: 'Here is my body scale data.',
 };
 
-export function exportText(entries, profile, ask, notes) {
+export function exportText(entries, profile, ask, notes, workouts = []) {
   const lines = [ASKS[ask], ''];
   if (!entries.length) return [...lines, 'There are no readings in these dates.'].join('\n');
   const last = entries.at(-1);
   if (profile?.sex) {
     lines.push('About me', `- Age ${ageOn(profile.dob, last.at)}, ${profile.sex}, ${profile.cm} cm tall`, `- Goal: ${AIMS[profile.aim ?? 'both']}`);
     if (profile.goalKg) lines.push(`- Goal weight: ${profile.goalKg} kg`);
+    if (ACTIVITY[profile.activity]) lines.push(`- Activity: ${ACTIVITY[profile.activity].text}`);
   }
+  const trained = workouts.filter((date) => date >= isoDay(entries[0].at) && date <= isoDay(last.at)).length;
+  if (trained) lines.push(`- Workout days logged from ${day(entries[0].at)} to ${day(last.at)}: ${trained}`);
   if (notes?.trim()) lines.push(`- Food, allergies and routine: ${notes.trim()}`);
   if (lines.at(-1) !== '') lines.push('');
 
   lines.push(`Changes, ${day(entries[0].at, true)} to ${day(last.at, true)}`);
+  const areas = areasAt(profile, last.at);
   let changes = 0;
   for (const [key, metric] of Object.entries(METRICS)) {
     const result = compare(entries, key, profile);
     if (!result) continue;
     changes += 1;
     const show = (value) => `${cut(value, metric.digits)}${metric.unit === 'kg' ? ' kg' : metric.unit}`;
-    lines.push(`- ${metric.name}: ${show(result.then.value)} to ${show(result.now.value)} (${result.change > 0 ? '+' : ''}${result.change.toFixed(metric.digits)})`);
+    lines.push(`- ${metric.name}: ${show(result.then.value)} to ${show(result.now.value)} (${result.change > 0 ? '+' : ''}${result.change.toFixed(metric.digits)})${areas[key] ? `, usual healthy range ${areaLabel(areas[key]).text}${areaLabel(areas[key]).open ? ' or more' : ''}` : ''}`);
   }
   if (!changes) lines.push('- Only one reading, so there is no change to show');
-  const latest = entries.findLast((entry) => entry.stats);
-  if (latest) lines.push(`- Latest estimated BMR: ${Math.trunc(latest.stats.bmr)} kcal a day`);
+  const food = profile?.sex && plan(last.kg, ageOn(profile.dob, last.at), profile);
+  if (food) {
+    lines.push('', 'Calorie estimates (Mifflin-St Jeor), please check them', `- BMR: ${food.bmr} kcal a day`, `- To hold my weight: ${food.maintain} kcal a day`,
+      `- App suggestion: ${food.target} kcal and about ${food.protein} g protein a day, ${food.reason}`);
+  }
 
   lines.push('', 'Readings, last one of each day', 'date, weight kg, fat %, fat kg, muscle kg, water %, visceral fat, heart rate');
   const daily = new Map(entries.map((entry) => [isoDay(entry.at), entry]));
@@ -134,6 +153,7 @@ export function parseBackup(text) {
   const okProfile = p && ['male', 'female'].includes(p.sex) && Number.isFinite(p.cm) && /^\d{4}-\d\d-\d\d$/.test(p.dob);
   return {
     readings: readings.map(({ at, kg, frames }) => ({ at, kg, frames })),
-    profile: okProfile ? { sex: p.sex, cm: p.cm, dob: p.dob, goalKg: Number(p.goalKg) || null, aim: p.aim in AIMS ? p.aim : 'both' } : null,
+    profile: okProfile ? { sex: p.sex, cm: p.cm, dob: p.dob, goalKg: Number(p.goalKg) || null, aim: p.aim in AIMS ? p.aim : 'both', ...((p.activity in ACTIVITY || p.activity === 'log') && { activity: p.activity }) } : null,
+    workouts: Array.isArray(data.workouts) ? data.workouts.filter((date) => /^\d{4}-\d\d-\d\d$/.test(date)) : [],
   };
 }
