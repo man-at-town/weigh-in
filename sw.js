@@ -1,7 +1,7 @@
 // Network first, so updates show up when online. Cache when offline.
-const CACHE = 'weighin-v8';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'analysis.js', 'body.js', 'calories.js', 'diary.js', 'food.js', 'foodstore.js', 'gauges.js', 'protocol.js', 'ranges.js', 'workouts.js',
-  'manifest.webmanifest', 'icon.svg', 'fonts/barlow-condensed-500.woff2', 'fonts/barlow-condensed-600.woff2',
+const CACHE = 'weighin-v9';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'alerts.js', 'analysis.js', 'body.js', 'calories.js', 'diary.js', 'food.js', 'foodstore.js', 'gauges.js', 'phone.js', 'protocol.js', 'ranges.js', 'workouts.js',
+  'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'fonts/barlow-condensed-500.woff2', 'fonts/barlow-condensed-600.woff2',
   'fonts/ibm-plex-sans.woff2'];
 
 self.addEventListener('install', (event) => {

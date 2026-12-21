@@ -22,20 +22,34 @@ async function run(mode, work) {
   });
 }
 
-export const allFoods = () => run('readonly', (foods) => foods.getAll());
-export const putFoods = (list) => run('readwrite', (foods) => { for (const food of list) foods.put(food); });
+// Photos are stored as plain bytes, because private windows on iPhone refuse
+// to store Blobs. Photos saved before that are still Blobs, and stay as they are.
+const pack = async (photo) => (photo instanceof Blob ? { type: photo.type, bytes: await photo.arrayBuffer() } : photo);
+const unpack = (photo) => (photo && !(photo instanceof Blob) ? new Blob([photo.bytes], { type: photo.type }) : photo);
+
+export const allFoods = async () => (await run('readonly', (foods) => foods.getAll()))
+  .map((food) => ({ ...food, photo: unpack(food.photo), label: unpack(food.label) }));
+export async function putFoods(list) {
+  const packed = await Promise.all(list.map(async (food) => ({ ...food, photo: await pack(food.photo), label: await pack(food.label) })));
+  await run('readwrite', (foods) => { for (const food of packed) foods.put(food); });
+}
 export const removeFood = (id) => run('readwrite', (foods) => foods.delete(id));
 
 // Phone photos are several MB. This makes them much smaller, and drops hidden
 // data such as the place where the photo was taken.
 export async function shrink(file, longest) {
-  const picture = await createImageBitmap(file);
-  const scale = Math.min(1, longest / Math.max(picture.width, picture.height));
+  // An image element turns photos upright in every browser.
+  const picture = new Image();
+  const url = URL.createObjectURL(file);
+  picture.src = url;
+  try { await picture.decode(); } catch (error) { URL.revokeObjectURL(url); throw error; }
+  const { naturalWidth: width, naturalHeight: height } = picture;
+  const scale = Math.min(1, longest / Math.max(width, height));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(picture.width * scale);
-  canvas.height = Math.round(picture.height * scale);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
   canvas.getContext('2d').drawImage(picture, 0, 0, canvas.width, canvas.height);
-  picture.close();
+  URL.revokeObjectURL(url);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/jpeg', 0.8);
   });

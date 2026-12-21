@@ -8,6 +8,7 @@
 <title>Weigh-in</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,6 +19,7 @@
   <p id="weight"><span id="kg">--.--</span> kg</p>
   <p id="status" role="status"></p>
   <button class="main" id="connect">Connect to scale</button>
+  <p class="quiet" id="ios-help" hidden>No Bluefy yet? <a href="https://apps.apple.com/app/id1492822055">Get it from the App Store</a>, then come back and tap the button. Keep using this page there, because Bluefy keeps its own readings.</p>
   <div id="gauges"></div>
   <dl id="all" hidden></dl>
   <p class="quiet" id="note"></p>
@@ -211,7 +213,7 @@
     <input type="file" id="file" accept="application/json,.json" hidden>
   </div>
   <p class="quiet" id="restored" role="status"></p>
-  <p class="quiet">Your readings, foods and photos stay on this phone. Clearing Chrome's site data deletes them, so save a backup now and then. The backup file includes your date of birth and food photos.</p>
+  <p class="quiet">Your readings, foods and photos stay on this phone. Clearing this browser's data or deleting the browser deletes them, so save a backup now and then. The backup file includes your date of birth and food photos.</p>
 </section>
 
 </main>

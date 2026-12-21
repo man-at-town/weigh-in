@@ -10,6 +10,7 @@
 }
 * { box-sizing: border-box; }
 html { background: var(--enamel); }
+html { -webkit-text-size-adjust: 100%; }
 body { margin: 0 auto; max-width: 30rem; padding-bottom: calc(5rem + env(safe-area-inset-bottom)); background: var(--enamel); color: var(--cream); font: 1rem/1.5 'IBM Plex Sans', system-ui, sans-serif; }
 [hidden] { display: none !important; }
 section.view { padding: 1.5rem 1.25rem; }
@@ -49,6 +50,8 @@ svg { display: block; width: 100%; height: auto; }
 #weight { font: 600 5.5rem/1 var(--plate); text-align: center; margin-top: 1.25rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 #weight.settled { color: var(--cream); }
 #status { text-align: center; color: var(--muted); margin: .5rem auto 1.5rem; min-height: 3em; max-width: 22rem; text-wrap: balance; }
+#ios-help { margin-top: 1rem; }
+#ios-help a { color: var(--brass); }
 #gauges { margin-top: 1.75rem; border-top: 1px solid var(--line); }
 #gauges:empty { display: none; }
 .gauge { display: grid; grid-template-columns: 6.5rem 1fr 4.5rem; gap: .75rem; align-items: center; min-height: 3.5rem; border-bottom: 1px solid var(--line); }
@@ -66,6 +69,11 @@ svg { display: block; width: 100%; height: auto; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
 .field { display: grid; gap: .35rem; margin-top: 1.25rem; color: var(--muted); min-width: 0; }
 input, textarea { font: 400 1rem/1.4 'IBM Plex Sans', system-ui, sans-serif; width: 100%; min-width: 0; min-height: 3rem; padding: .6rem .8rem; color: var(--cream); background: var(--recess); border: 1px solid var(--edge); border-radius: 4px; }
+/* iOS sizes date and time fields its own way, which breaks the pairs. */
+@supports (-webkit-touch-callout: none) {
+  input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; }
+  ::-webkit-date-and-time-value { text-align: left; }
+}
 textarea { min-height: 5.5rem; resize: vertical; }
 textarea::placeholder { color: var(--muted); opacity: 1; }
 fieldset { border: 0; margin: 1.25rem 0 0; padding: 0; min-width: 0; }
@@ -113,7 +121,8 @@ summary { min-height: 3rem; padding: .75rem 0; color: var(--brass); font-weight:
 #food-sum:empty { display: none; }
 #food-cancel, #food-remove { margin-top: .75rem; }
 #food-status { margin-top: 1rem; min-height: 1.5em; }
-#install { margin: 1rem 0 .6rem; }
+#install { margin: 1rem 0 0; }
+#install-text { margin-top: .6rem; }
 
 /* Analysis */
 #verdict { min-height: 2.3em; }

@@ -4,6 +4,7 @@ import { ageOn } from './body.js';
 import { fatLoss, KCAL_PER_KG, plan, trendDeficit } from './calories.js';
 import { backupFoods, getFoods, renderDiary, restoreFoods, startDiary } from './diary.js';
 import { Dial, drawChart, svg } from './gauges.js';
+import { bluefyLink, connectError, isIos, longId, saveFile, scaleRequest } from './phone.js';
 import { decodeFrame, ReadingTracker, sensors } from './protocol.js';
 import { areaLabel, outside } from './ranges.js';
 import { countBetween, lastDays, levelFromLog, toggleDay, weeklyRate } from './workouts.js';
@@ -313,14 +314,6 @@ function renderExport() {
   say('', 'copied');
 }
 
-function download(name, text, type) {
-  const link = el('a');
-  link.href = URL.createObjectURL(new Blob([text], { type }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-}
-
 // Navigation
 
 const VIEWS = ['weigh', 'diary', 'analysis', 'export', 'you'];
@@ -410,18 +403,34 @@ function setConnect(text, ready) {
   $('connect').disabled = !ready;
 }
 
+// Without Bluetooth on an iPhone, the button leads to a browser that has it.
+function renderConnect() {
+  const missing = !navigator.bluetooth;
+  const away = missing && isIos();
+  $('ios-help').hidden = !away;
+  setConnect(away ? 'Open in Bluefy' : 'Connect to scale', !missing || away);
+  if (away) say('Safari cannot reach the scale. The free Bluefy app can.');
+  else if (missing) say('This browser cannot reach the scale. Open this page in Chrome on Android, or in Bluefy on iPhone.');
+}
+
 async function connect() {
+  if (!navigator.bluetooth) { location.href = bluefyLink(location.href); return; }
+  $('ios-help').hidden = true;
   setConnect('Connecting…', false);
   prepareAlerts();
   $('status').classList.remove('done');
   let device;
   try {
-    say('Step on the scale to wake it, then pick it from the list.');
-    device = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'Cult' }],
-      optionalServices: [0xfff0, 0x180f],
-    });
+    say(`Step on the scale to wake it, then pick ${isIos() ? 'Cult Smart Scale' : 'it'} from the list.`);
+    device = await navigator.bluetooth.requestDevice(scaleRequest(isIos()));
+    if (device.name && !/^cult/i.test(device.name)) {
+      setConnect('Connect to scale', true);
+      say(`That was ${device.name}. Pick Cult Smart Scale instead.`);
+      return;
+    }
     device.addEventListener('gattserverdisconnected', () => {
+      // A failed connection already says what went wrong.
+      if (!live) return;
       tracker.reset();
       stopWaiting();
       keepAwake(false);
@@ -433,7 +442,7 @@ async function connect() {
     }, { once: true });
     say('Connecting…');
     const server = await device.gatt.connect();
-    const packets = await (await server.getPrimaryService(0xfff0)).getCharacteristic(0xfff4);
+    const packets = await (await server.getPrimaryService(longId(0xfff0))).getCharacteristic(longId(0xfff4));
     packets.addEventListener('characteristicvaluechanged', onPacket);
     live = true;
     say('Connected. Stand still, barefoot.');
@@ -441,16 +450,14 @@ async function connect() {
     setConnect('Connected', false);
     keepAwake(true);
     try {
-      const level = await (await server.getPrimaryService(0x180f)).getCharacteristic(0x2a19);
+      const level = await (await server.getPrimaryService(longId(0x180f))).getCharacteristic(longId(0x2a19));
       battery = `Scale battery ${(await level.readValue()).getUint8(0)}%.`;
     } catch { /* Battery is optional. */ }
   } catch (error) {
     live = false;
-    if (device?.gatt.connected) device.gatt.disconnect();
+    if (device?.gatt?.connected) device.gatt.disconnect();
     setConnect('Connect to scale', true);
-    say(error.name === 'NotFoundError'
-      ? 'No scale picked. Step on it to wake it, then connect again.'
-      : `Could not connect: ${error.message} Close the Cult app, then try again.`);
+    say(connectError(error));
   }
 }
 
@@ -494,8 +501,13 @@ $('copy').onclick = async () => {
     say('Could not copy. The text is selected, so copy it from there.', 'copied');
   }
 };
-$('download').onclick = () =>
-  download(`weigh-ins-${$('export-from').value}-to-${$('export-to').value}.txt`, $('preview').textContent, 'text/plain');
+$('download').onclick = async () => {
+  try {
+    await saveFile(new File([$('preview').textContent], `weigh-ins-${$('export-from').value}-to-${$('export-to').value}.txt`, { type: 'text/plain' }));
+  } catch {
+    say('Could not save the file. Use Copy text instead.', 'copied');
+  }
+};
 
 function fillProfile() {
   for (const [name, value] of Object.entries(profile ?? {})) {
@@ -529,10 +541,21 @@ $('manual').onsubmit = (event) => {
   say(`Added ${reading.kg.toFixed(2)} kg on ${day(at, true)}.`, 'added');
 };
 
+// Many photos take a while to pack. iOS then wants a new tap before it opens
+// the share sheet, so the finished file waits here for a minute.
+let packed = null;
+async function packBackup() {
+  if (packed && Date.now() - packed.at < 60000) return packed.file;
+  const foods = await backupFoods();
+  return new File([JSON.stringify({ version: 1, profile, readings, workouts, foods }, null, 2)],
+    `weigh-in-backup-${isoDay(Date.now())}.json`, { type: 'application/json' });
+}
 $('backup').onclick = async () => {
   try {
-    const foods = await backupFoods();
-    download(`weigh-in-backup-${isoDay(Date.now())}.json`, JSON.stringify({ version: 1, profile, readings, workouts, foods }, null, 2), 'application/json');
+    const file = await packBackup();
+    const again = await saveFile(file) === 'again';
+    packed = again ? { file, at: Date.now() } : null;
+    say(again ? 'Your backup is ready. Tap Save backup file once more.' : '', 'restored');
   } catch {
     say('Could not make the backup file. Nothing was lost. Please try again.', 'restored');
   }
@@ -567,6 +590,11 @@ $('file').onchange = async () => {
 // Home screen. Chrome hands over its install question once, for use on a tap.
 let installer = null;
 function renderInstall() {
+  if (isIos()) {
+    $('install').hidden = true;
+    say(`${navigator.bluetooth ? 'Bookmark this page here to find it again.' : 'On iPhone, use this page in the Bluefy app.'} A home screen copy made in Safari cannot reach the scale, and it keeps its own separate readings. To move readings between browsers, save a backup in one and restore it in the other.`, 'install-text');
+    return;
+  }
   const inApp = matchMedia('(display-mode: standalone)').matches;
   $('install').disabled = inApp;
   $('install').textContent = inApp ? 'On your home screen' : 'Add to home screen';
@@ -588,12 +616,8 @@ renderInstall();
 
 fillProfile();
 select(selected);
-if (!navigator.bluetooth) {
-  say('This browser cannot reach the scale. Open this page in Chrome on Android.');
-  $('connect').disabled = true;
-} else if (!selected) {
-  say('Step on the scale to wake it, then connect.');
-}
+if (navigator.bluetooth && !selected) say('Step on the scale to wake it, then connect.');
+renderConnect();
 addEventListener('hashchange', show);
 show();
 startDiary(currentPlan).then(() => {
@@ -602,4 +626,4 @@ startDiary(currentPlan).then(() => {
   if (!$('export').hidden) renderExport();
 });
 navigator.storage?.persist?.();
-navigator.serviceWorker?.register('sw.js');
+navigator.serviceWorker?.register('sw.js').catch(() => { /* Only offline use is lost. */ });
